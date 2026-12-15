@@ -1,0 +1,10 @@
+{
+  "id": "continue-controls",
+  "name": "Continue",
+  "author": "GreeneyeDS",
+  "side": "client",
+  "apiVersion": "0.2",
+  "version": "1.3.9",
+  "entryAssembly": "ContinueModControls.dll",
+  "description": "Resume your last world or server from the main menu."
+}
