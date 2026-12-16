@@ -8,7 +8,7 @@ Download **Continue-1.3.9.zip** from [Releases](https://github.com/Greeneye0/con
 
 **Standalone** — Close the game and copy `dbgcore.dll` and the `greeneye` folder beside `enshrouded.exe`. On Linux or Steam Deck, follow `LINUX.txt`.
 
-**Kiln** — Close the game. In your Kiln profile, choose **Add Mod** and select the unopened ZIP. Keep both entries enabled, even if their names match. Greeneye runs the mod and Kiln provides the controls. Kiln includes the Greeneye runtime by default. If you disabled it, include it again in the runtime installer. Launch through Kiln and check Continue on the main menu. Keep your local `continue.dat` private.
+**Kiln** — Close the game. In your Kiln profile, choose **Add Mod** and select the unopened ZIP. Keep the Greeneye entry enabled to run the mod. Enable **Continue - Optional Kiln Settings** to use Kiln’s controls, or turn off just that entry for the original controls. Kiln includes the Greeneye runtime by default. If you disabled it, include it again in the runtime installer. Launch through Kiln and check Continue on the main menu. Keep your local `continue.dat` private.
 
 ### Switching from standalone to Kiln
 
@@ -16,7 +16,7 @@ Download **Continue-1.3.9.zip** from [Releases](https://github.com/Greeneye0/con
 2. On Windows, if you're moving all your Greeneye mods to Kiln, move the standalone Greeneye loader (`dbgcore.dll`) out of the game folder. If another mod still needs it, leave it in place and check that mod's instructions before switching.
 3. Follow the Kiln steps above.
 
-**Already using Kiln?** Import the updated ZIP into the same profile with **Add Mod**. Leave both entries enabled.
+**Already using Kiln?** Import the updated ZIP into the same profile with **Add Mod**. Keep Greeneye enabled. Your Kiln settings entry can stay off if you prefer the original controls.
 
 Adds a **Continue** entry above **PLAY** on the main menu. One click resumes whatever you
 played last:

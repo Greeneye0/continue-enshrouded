@@ -1,8 +1,12 @@
 {
   "id": "continue-controls",
-  "name": "Continue",
+  "name": "Continue - Optional Kiln Settings",
   "author": "GreeneyeDS",
   "side": "client",
+  "settingsFor": {
+    "engine": "greeneye",
+    "id": "continue"
+  },
   "apiVersion": "0.2",
   "version": "1.3.9",
   "entryAssembly": "ContinueModControls.dll",
