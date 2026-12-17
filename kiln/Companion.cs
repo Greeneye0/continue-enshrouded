@@ -11,6 +11,8 @@ public sealed class Preferences
 {
 [Comment("Show Continue on the main menu. Changes take effect when the menu is idle. Disable both launcher entries to skip loading next time.")]
     public bool Enabled { get; set; } = true;
+    [Comment("For streaming: show only the server name under Continue, never its IP address. Takes effect on the main menu.")]
+    public bool HideServerAddress { get; set; } = false;
 }
 
 #pragma warning restore KILNX033
@@ -20,7 +22,8 @@ public sealed class Companion : Mod
     static readonly string Id = "continue", Title = "Continue";
     internal record Field(Func<Preferences,int> Read, Action<Preferences,int> Write, int Min, int Max);
     internal static readonly Field[] Fields = {
-new(s=>s.Enabled?1:0,(s,v)=>s.Enabled=v!=0,0,1)
+new(s=>s.Enabled?1:0,(s,v)=>s.Enabled=v!=0,0,1),
+        new(s=>s.HideServerAddress?1:0,(s,v)=>s.HideServerAddress=v!=0,0,1)
     };
     internal static readonly (string id,string label)[] Actions = {
 
@@ -103,7 +106,8 @@ new(s=>s.Enabled?1:0,(s,v)=>s.Enabled=v!=0,0,1)
             if(separateColor && i>=6 && i<=8)continue;
             var f=Fields[i];
             int want=f.Read(prefs), offset=4*(i+1);
-            if(want!=last[i] || (initial && i==0 && want==0)){
+            if(want!=last[i] || (initial && i==0 && want==0) ||
+               (initial && Id=="continue" && i==1 && want==1)){ // a hidden address stays hidden
                 view.Write(128+offset,Math.Clamp(want,f.Min,f.Max)-f.Min+1);
                 last[i]=want;
             } else if(view.ReadInt32(128+offset)==0){

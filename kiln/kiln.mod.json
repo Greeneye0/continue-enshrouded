@@ -8,7 +8,7 @@
     "id": "continue"
   },
   "apiVersion": "0.2",
-  "version": "1.3.9",
+  "version": "1.3.10",
   "entryAssembly": "ContinueModControls.dll",
   "description": "Resume your last world or server from the main menu."
 }

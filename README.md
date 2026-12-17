@@ -4,7 +4,7 @@ Resume your last world or server from the main menu.
 
 ## One ZIP for standalone and Kiln
 
-Download **Continue-1.3.9.zip** from [Releases](https://github.com/Greeneye0/continue-enshrouded/releases/latest). Kiln is optional. Choose one method.
+Download **Continue-1.3.10.zip** from [Releases](https://github.com/Greeneye0/continue-enshrouded/releases/latest). Kiln is optional. Choose one method.
 
 **Standalone** — Close the game and copy `dbgcore.dll` and the `greeneye` folder beside `enshrouded.exe`. On Linux or Steam Deck, follow `LINUX.txt`.
 
@@ -30,6 +30,19 @@ Continue uses the character you have selected, so switching characters works as 
 ## First launch
 
 Start or join a game normally once so Continue can remember it. Saved server passwords use Windows per-user encryption. Keep your local save files private.
+
+## Streaming: hide the server address
+
+To keep your server's IP address off the main menu and the PLAY screen, put this in
+`greeneye\continue\continue.ini` (create the file if it isn't there) and restart the game:
+
+```ini
+[General]
+HideServerAddress=1
+```
+
+Only the server's name is shown then. `continue.log` still has the address. With the optional Kiln
+settings, use the **Hide Server Address** switch instead.
 
 ## Build
 

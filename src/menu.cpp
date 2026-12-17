@@ -39,6 +39,7 @@
 // style: the UI assets' (*(G + 200)) small text style at +0x10bbc.
 #include "command_queue.h"
 #include "kiln_controls.h"
+#include "where_line.h"
 #include <windows.h>
 #include <cstdint>
 #include <cstdio>
@@ -117,6 +118,7 @@ constexpr uint32_t kSubtitleColour = 0xffc8c8c8;
 constexpr float kSubtitleAlpha = 0.75f;
 std::string g_where;    // a saved server's address, without its name: "127.0.0.1:15637"
 lang::Str g_whereText = lang::Count; // or, when not an address, which text says where
+bool g_hideAddress = false; // HideServerAddress= in continue.ini: never draw g_where
 std::string g_subtitle; // the line drawn under Continue
 std::string g_serverName; // the last name the server gave
 uint32_t g_serverIp = 0;  // the saved server, host order (0: none, or reached through Steam)
@@ -204,18 +206,33 @@ void SetSaved(const storage::Saved& saved)
 
 void DrawLabel(void* g, bool enabled);
 
-constexpr char kDot[] = "  \xC2\xB7  "; // middle dot, between the parts of the line under Continue
+using where_line::kDot;
 
-// Where Continue goes: "My World  ·  Player hosted", "Server name  ·  127.0.0.1:15637".
+// HideServerAddress= in continue.ini [General]; read at the start.
+void LoadSettings()
+{
+    char value[32] = {};
+    GetPrivateProfileStringA("General", "HideServerAddress", "0", value, sizeof(value), greeneye::DataPath("continue.ini"));
+    bool understood;
+    g_hideAddress = where_line::ParseHide(value, &understood);
+    if (!understood)
+        Log("settings: HideServerAddress=%s in continue.ini is neither 0 nor 1; hiding the address", value);
+    else if (g_hideAddress)
+        Log("settings: the server's address is hidden (HideServerAddress in continue.ini)");
+}
+
+// Where Continue goes: "My World  ·  Player hosted", "Server name  ·  127.0.0.1:15637"
+// (HideServerAddress: "Server name").
 std::string WhereLine()
 {
-    std::string line = g_whereText != lang::Count ? lang::Where(g_whereText) : g_where;
     std::string name = serverinfo::Get().name;
     if (!name.empty())
         g_serverName = name; // kept while a new lookup runs
-    if (!g_serverName.empty())
-        line = g_serverName + kDot + line;
-    return line;
+    if (g_whereText == lang::Count)
+        return g_where.empty() ? g_where
+                               : where_line::Server(g_serverName, g_where, g_hideAddress, lang::T(lang::SteamServer));
+    std::string line = lang::Where(g_whereText);
+    return g_serverName.empty() ? line : g_serverName + kDot + line;
 }
 
 void DrawSubtitle(void* g, bool enabled)
@@ -501,6 +518,8 @@ uint64_t PlayEntryHook(char* menuState, MenuEntry* entry)
             bool was=controls.enabled;
             controls.Field(1,controls.enabled);
             if(was!=controls.enabled || !controls.online) SetEnabled(controls.enabled);
+            if(controls.Field(2,g_hideAddress)) // continue.ini stays the one place it is kept
+                WritePrivateProfileStringA("General","HideServerAddress",g_hideAddress?"1":"0",greeneye::DataPath("continue.ini"));
             controls.Done();
         }
     }
@@ -1010,6 +1029,7 @@ void SetEnabled(bool enabled)
 
 bool Init()
 {
+    LoadSettings();
     size_t labelLen;
     const char* label = lang::Label(&labelLen); // English until the menu's first frame
     g_continueText = {label, labelLen, Fnv1a64(label, labelLen)};
