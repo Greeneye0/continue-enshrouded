@@ -1,5 +1,6 @@
 {
     "id": "continue",
+    "kilnSharedFunctions": "engine",
     "name": "Continue",
     "version": "1.3.11",
     "dll": "continue.dll",
