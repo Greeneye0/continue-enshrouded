@@ -1,7 +1,7 @@
 {
     "id": "continue",
     "name": "Continue",
-    "version": "1.3.10",
+    "version": "1.3.11",
     "dll": "continue.dll",
     "side": "client",
     "api": 1,

@@ -1,6 +1,6 @@
 #pragma once
 
-#define CM_VERSION "1.3.10"
+#define CM_VERSION "1.3.11"
 
 // Starts Continue once per game process: opens continue.log and hooks the game (menu::Init).
 // how says who started it ("proxy" or "Shroudtopia plugin"). Returns false if another copy

@@ -9,9 +9,11 @@ namespace ContinueModControls;
 
 public sealed class Preferences
 {
-[Comment("Show Continue on the main menu. Changes take effect when the menu is idle. Disable both launcher entries to skip loading next time.")]
+[Comment("Add Continue to the main menu to return to your last world or server in one click. Changes take effect when the menu is idle. Disable both launcher entries to skip loading next time.")]
+    [PreviewImage("previews/continue-menu.png")]
     public bool Enabled { get; set; } = true;
-    [Comment("For streaming: show only the server name under Continue, never its IP address. Takes effect on the main menu.")]
+    [Comment("For streaming: show only the server name under Continue, never its IP address. Takes effect on the main menu. The picture shows it off, then on.")]
+    [PreviewImage("previews/server-address.png")]
     public bool HideServerAddress { get; set; } = false;
 }
 

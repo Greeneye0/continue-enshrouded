@@ -4,11 +4,11 @@ Resume your last world or server from the main menu.
 
 ## One ZIP for standalone and Kiln
 
-Download **Continue-1.3.10.zip** from [Releases](https://github.com/Greeneye0/continue-enshrouded/releases/latest). Kiln is optional. Choose one method.
+Download **Continue-1.3.11.zip** from [Releases](https://github.com/Greeneye0/continue-enshrouded/releases/latest). Kiln is optional. Choose one method.
 
 **Standalone** — Close the game and copy `dbgcore.dll` and the `greeneye` folder beside `enshrouded.exe`. On Linux or Steam Deck, follow `LINUX.txt`.
 
-**Kiln** — Close the game. In your Kiln profile, choose **Add Mod** and select the unopened ZIP. Keep the Greeneye entry enabled to run the mod. Enable **Continue - Optional Kiln Settings** to use Kiln’s controls, or turn off just that entry for the original controls. Kiln includes the Greeneye runtime by default. If you disabled it, include it again in the runtime installer. Launch through Kiln and check Continue on the main menu. Keep your local `continue.dat` private.
+**Kiln** — Close the game. In your Kiln profile, choose **Add Mod** and select the unopened ZIP. Keep the Greeneye entry enabled to run the mod. Enable **Continue Settings** to use Kiln’s controls, or turn off just that entry for the original controls. Kiln includes the Greeneye runtime by default. If you disabled it, include it again in the runtime installer. Launch through Kiln and check Continue on the main menu. Keep your local `continue.dat` private.
 
 ### Switching from standalone to Kiln
 
