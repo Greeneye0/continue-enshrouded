@@ -4,7 +4,7 @@ Resume your last world or server from the main menu.
 
 ## One ZIP for standalone and Kiln
 
-Download **Continue-1.3.11.zip** from [Releases](https://github.com/Greeneye0/continue-enshrouded/releases/latest). Kiln is optional. Choose one method.
+Download **Continue-1.3.12.zip** from [Releases](https://github.com/Greeneye0/continue-enshrouded/releases/latest). Kiln is optional. Choose one method.
 
 **Standalone** — Close the game and copy `dbgcore.dll` and the `greeneye` folder beside `enshrouded.exe`. On Linux or Steam Deck, follow `LINUX.txt`.
 
