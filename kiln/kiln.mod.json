@@ -1,6 +1,6 @@
 {
   "id": "continue-controls",
-  "name": "Continue Settings",
+  "name": "Continue",
   "author": "GreeneyeDS",
   "url": "https://www.nexusmods.com/enshrouded/mods/197",
   "side": "client",
@@ -11,7 +11,7 @@
   "apiVersion": "0.2",
   "version": "1.3.10",
   "entryAssembly": "ContinueModControls.dll",
-  "description": "Adds Continue's settings and keys to Kiln. The mod also works without this. Resume your last world or server from the main menu.",
+  "description": "Resume your last world or server from the main menu.",
   "dependencies": {
     "kiln": ">=0.2.0-dev.33.7"
   }
