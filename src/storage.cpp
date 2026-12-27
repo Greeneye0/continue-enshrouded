@@ -52,10 +52,17 @@ bool Save(const Saved& saved)
     bool ok = f != nullptr;
     if (f) {
         uint8_t head[3] = {static_cast<uint8_t>(saved.kind), saved.mode, saved.startOption};
+        // A world has no server info: its first byte holds the session mode. Always 0 in older files, and older
+        // versions of Continue ignore it, so the file's version stays 3 both ways.
+        uint8_t info[kServerInfoSize] = {};
+        if (saved.kind == Kind::World)
+            info[0] = saved.sessionMode;
+        else
+            memcpy(info, saved.info, sizeof(info));
         uint32_t blobSize = out.cbData;
         ok = fwrite(kMagic, 1, 4, f) == 4 && fwrite(&kVersion, 4, 1, f) == 1 && fwrite(head, 1, 3, f) == 3 &&
              fwrite(&saved.world, 2, 1, f) == 1 && fwrite(saved.listArgs, 1, 8, f) == 8 &&
-             fwrite(saved.info, 1, kServerInfoSize, f) == kServerInfoSize && fwrite(&blobSize, 4, 1, f) == 1 &&
+             fwrite(info, 1, kServerInfoSize, f) == kServerInfoSize && fwrite(&blobSize, 4, 1, f) == 1 &&
              (blobSize == 0 || fwrite(out.pbData, 1, blobSize, f) == blobSize);
         ok = fclose(f) == 0 && ok;
     }
@@ -99,7 +106,10 @@ bool Load(Saved& saved)
     uint32_t blobSize;
     if (data.size() < pos + kServerInfoSize + 4)
         return false;
-    memcpy(saved.info, data.data() + pos, kServerInfoSize);
+    if (saved.kind == Kind::World)
+        saved.sessionMode = data[pos];
+    else
+        memcpy(saved.info, data.data() + pos, kServerInfoSize);
     memcpy(&blobSize, data.data() + pos + kServerInfoSize, 4);
     pos += kServerInfoSize + 4;
     if (data.size() != pos + blobSize)

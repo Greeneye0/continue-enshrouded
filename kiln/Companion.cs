@@ -36,34 +36,29 @@ new(s=>s.Enabled?1:0,(s,v)=>s.Enabled=v!=0,0,1),
     MemoryMappedFile? file;
     MemoryMappedViewAccessor view = null!;
     ModConfig<Preferences> config = null!;
-    MenuEntry? button;
-    bool? displayed;
-    int requested;
     long next;
     bool initial = true;
+    string written = "";
 
     public override void OnLoad()
     {
         config=Config.Register<Preferences>(ConfigKind.Client);
         for(int i=0;i<Fields.Length;i++) last[i]=Fields[i].Read(config.Value);
+        bool off=last[0]==0;
+        int[] saved=LoadSynced();
+        ApplySynced(last,saved);
+        
         
         file=MemoryMappedFile.CreateOrOpen(@"Local\Greeneye."+Id+".Controls.1."+Environment.ProcessId,1536);
         view=file.CreateViewAccessor(0,1536);
         // A fault-disabled instance can leave its mapping alive until GC.
         // Discard pending requests and key overrides before the new handshake.
         view.WriteArray(0,new byte[1536],0,1536);
-        if(last[0]==0) view.Write(132,1);
+        if(off) view.Write(132,1);
+        MenuRequests(view,config.Value,last,true);
+        initial=false;
+        config.Changed+=SendChanged;
         Context.Tick.Pre+=Tick;
-    }
-
-    void ShowSwitch(bool enabled)
-    {
-        if(displayed==enabled)return;
-        string text=(enabled?"Disable ":"Enable ")+"Continue";
-        Action click=()=>System.Threading.Interlocked.Exchange(ref requested,enabled?1:2);
-        if(button==null)button=Ui.Menus.Add(MenuLocation.PauseMenu,text,click);
-        else {button.Text=text;button.OnClick=click;}
-        displayed=enabled;
     }
 
     internal static string DefaultKey(int k)
@@ -101,6 +96,22 @@ new(s=>s.Enabled?1:0,(s,v)=>s.Enabled=v!=0,0,1),
         return bits;
     }
 
+    // Kiln ticks a mod only while a world runs, but Continue reads its settings on the main menu.
+    // So requests go out when the companion loads and whenever Kiln changes a setting, without a tick.
+    // On load, "off" and a hidden address are sent even if nothing changed: they must hold from the start.
+    internal static void MenuRequests(MemoryMappedViewAccessor view, Preferences prefs, int[] last, bool load)
+    {
+        for(int i=0;i<Fields.Length;i++){
+            var f=Fields[i];
+            int want=f.Read(prefs);
+            if(want==last[i] && !(load && (i==0 && want==0 || i==1 && want==1))) continue;
+            view.Write(128+4*(i+1),Math.Clamp(want,f.Min,f.Max)-f.Min+1);
+            last[i]=want;
+        }
+    }
+
+    void SendChanged(ConfigChangedEvent change) => MenuRequests(view,config.Value,last,false);
+
     internal static bool Sync(MemoryMappedViewAccessor view, Preferences prefs, int[] last, bool initial, bool separateColor=false)
     {
         bool dirty=false;
@@ -123,19 +134,80 @@ new(s=>s.Enabled?1:0,(s,v)=>s.Enabled=v!=0,0,1),
         return dirty;
     }
 
+    // The values the native mod last confirmed, kept between game starts in this mod's Kiln data
+    // folder. A setting changed in the Kiln launcher while the game was closed differs from them,
+    // so the first sync sends it to the mod; a setting that did not change in Kiln follows the
+    // mod's own file, as before. With no file yet (first start of this version) the mod's file
+    // wins for every setting, so existing settings and hand edits stay.
+    const string SyncedHeader = "synced 1";
+    string SyncedPath => System.IO.Path.Combine(Context.DataDirectory,"synced-"+PathKey(config.FilePath)+".txt");
+    // One memory per settings file: Kiln profiles keep their own settings but share the data folder.
+    internal static string PathKey(string path)
+    {
+        uint h=2166136261;
+        foreach(char c in path.ToUpperInvariant()) h=(h^c)*16777619;
+        return h.ToString("x8");
+    }
+
+    internal static int[] ParseSynced(string text)
+    {
+        var parts=text.Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries);
+        if(parts.Length<2 || parts[0]+" "+parts[1]!=SyncedHeader) return Array.Empty<int>();
+        var values=new int[parts.Length-2];
+        for(int i=0;i<values.Length;i++)
+            if(!int.TryParse(parts[i+2],out values[i])) return Array.Empty<int>();
+        return values;
+    }
+
+    internal static void ApplySynced(int[] last, int[] saved)
+    {
+        for(int i=0;i<last.Length && i<saved.Length;i++)
+            if(saved[i]>=Fields[i].Min && saved[i]<=Fields[i].Max) last[i]=saved[i];
+    }
+
+    // null while a request still waits for the mod's answer: only confirmed values are kept.
+    internal static string? Synced(MemoryMappedViewAccessor view, int[] last, List<int>? extra=null)
+    {
+        for(int i=0;i<last.Length;i++){
+            int offset=4*(i+1); // the same slots as Sync
+            if(view.ReadInt32(128+offset)!=0) return null;
+        }
+        var values=new List<int>(last);
+        if(extra!=null) values.AddRange(extra);
+        return SyncedHeader+" "+string.Join(" ",values);
+    }
+
+    int[] LoadSynced()
+    {
+        try{
+            var path=SyncedPath;
+            if(!System.IO.File.Exists(path)) return Array.Empty<int>();
+            written=System.IO.File.ReadAllText(path).Trim();
+            return ParseSynced(written);
+        }catch(Exception e){ Log.Warn("Could not read the last synced settings: "+e.Message); return Array.Empty<int>(); }
+    }
+
+    void SaveSynced()
+    {
+        var extra=new List<int>();
+        
+        string? text=Synced(view,last,extra);
+        if(text==null || text==written) return;
+        try{ System.IO.Directory.CreateDirectory(Context.DataDirectory); System.IO.File.WriteAllText(SyncedPath,text); written=text; }
+        catch(Exception e){ Log.Warn("Could not keep the synced settings: "+e.Message); written=text; }
+    }
+
     void Tick(in TickInfo tick)
     {
         long now=Environment.TickCount64;
         if(now<next)return;
         next=now+150;
         if(view.ReadInt32(0)!=1)return;
-        int change=System.Threading.Interlocked.Exchange(ref requested,0);
-        if(change!=0) Fields[0].Write(config.Value,change-1);
         bool dirty=Sync(view,config.Value,last,initial,Id=="radiance");
         
         initial=false;
-        if(view.ReadInt32(132)==0)ShowSwitch(view.ReadInt32(4)!=0);
-        if(dirty || change!=0)config.Save();
+        if(dirty)config.Save();
+        SaveSynced();
         while(keys.Count<Actions.Length){
             int i=keys.Count;
             var a=Actions[i];
@@ -151,7 +223,6 @@ new(s=>s.Enabled?1:0,(s,v)=>s.Enabled=v!=0,0,1),
             }
             string label=a.label+(extra.Length>0?" ("+extra+")":"");
             var key=KeyBindings.Register(Id+"."+a.id,primary,null,label,Title);
-            if(Id=="find")key.Consume=false;
             keys.Add(key);
             defaults.Add(primary=="None"?0:code);
         }
@@ -165,16 +236,13 @@ new(s=>s.Enabled?1:0,(s,v)=>s.Enabled=v!=0,0,1),
 
     public override void OnUnload()
     {
+        config.Changed-=SendChanged;
         Context.Tick.Pre-=Tick;
-        button?.Dispose();
         foreach(var key in keys)key.Dispose();
         keys.Clear();
         defaults.Clear();
         view?.Dispose();
         file?.Dispose();
-        button=null;
-        displayed=null;
-        requested=0;
         initial=true;
     }
 }

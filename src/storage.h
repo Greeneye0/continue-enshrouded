@@ -19,6 +19,7 @@ struct Saved {
     uint8_t info[kServerInfoSize] = {}; // Server
     std::string password;               // Server; empty: no password
     uint8_t mode = 0;                   // World: the 0x27 mode byte (0 offline, 2 online)
+    uint8_t sessionMode = 0;            // World, online: session_mode.h; 0: not recorded (files before 1.3.13)
     uint8_t startOption = 0;            // World: the byte the start sets at *(G+0xd0)+0x335a2
     uint16_t world = 0;                 // World: the 0x16 "select world" value
     uint8_t listArgs[8] = {};           // World: the 0x8a "list worlds" payload

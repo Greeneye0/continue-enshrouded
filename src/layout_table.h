@@ -28,6 +28,11 @@ struct Layout {
     uint64_t startOption, startingFlag;                   // in the pregame UI
     uint64_t startOptionArg;                              // StartWorld's argument: the option byte
 
+    // ---- the session mode a hosted start uses (session_mode.h) ----
+    uint64_t settingsBlock, settingsCount; // in the pregame UI: its copy of the settings, and whether there is one
+    uint64_t sessionMode;                  // settings block -> hosting.selectedSessionMode
+    uint8_t cmdApplySettings;              // saves the UI's copy of the settings, as the Session Mode screen does
+
     // ---- the Play Selection tile ----
     uint8_t *joinSize, *row, *tile, *texts, *size, *gap, *focus;
     uint64_t tilePicture, tileSize, loreIntro;
@@ -41,7 +46,7 @@ struct Layout {
     uint64_t errState, errPending, errResponse, errVisible, errDesc; // G -> error state; its fields; the descriptor
 
     // ---- features ----
-    bool menu, line, join, world, tile_, focus_, words, recovery;
+    bool menu, line, join, world, hosting, tile_, focus_, words, recovery;
 };
 
 extern Layout C;

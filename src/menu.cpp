@@ -29,6 +29,9 @@
 // the game has selected (it keeps that across restarts). The mod hooks StartWorld for the
 // option byte (by the time 0x27 is handled the menu state it lives in is gone), takes the mode
 // from 0x27 and replays the same steps.
+// 0x27 only says hosted: Friends Only or Public is a user setting the game reads when it creates the
+// session (session_mode.h). The mod keeps it too, and before a hosted start writes it into the UI's copy of the
+// settings and queues the command that saves that copy, as the Session Mode screen does (d75fd0, called at c9cf20).
 //
 // Under Continue a small line says where it goes: the server's name (asked from the server,
 // see serverinfo.cpp) and address, or which of your worlds. It is a plain text label as the
@@ -39,6 +42,7 @@
 // style: the UI assets' (*(G + 200)) small text style at +0x10bbc.
 #include "command_queue.h"
 #include "kiln_controls.h"
+#include "session_mode.h"
 #include "where_line.h"
 #include <windows.h>
 #include <cstdint>
@@ -145,6 +149,7 @@ std::atomic<bool> g_menuIdle{};
 ULONGLONG g_replayTick = 0;    // when Continue queued a join: the 0x25/0x26 that follow are ours
 std::string g_pendingPassword; // from a 0x25 seen before the next 0x26
 uint8_t g_pendingStartOption = 0; // options[0x38] of the last StartWorld, for the next 0x27
+uint8_t g_pendingSessionMode = 0; // the session mode at the last StartWorld, for the next 0x27
 uint16_t g_pendingWorld = 0;          // the last 0x16 world selection
 bool g_havePendingWorld = false;
 uint8_t g_pendingListArgs[8] = {};    // the last 0x8a payload
@@ -320,9 +325,37 @@ bool QueueJoin(void* g, const uint8_t* info, const char* password, size_t passwo
     }
 }
 
+// The session mode in the UI's copy of the settings, as StartWorld reads it; nullptr while the UI has no copy.
+uint8_t* SessionMode(void* g)
+{
+    uint8_t* ui = PregameUi(g);
+    if (!C.hosting || !ui || !*reinterpret_cast<uint64_t*>(ui + C.settingsCount))
+        return nullptr;
+    return ui + C.settingsBlock + C.sessionMode;
+}
+
+// Sets the session mode a hosted start will use, and queues the command that saves it; both only when it differs.
+bool QueueSessionMode(void* g, uint8_t saved)
+{
+    uint8_t* current = SessionMode(g);
+    if (!current) {
+        Log("continue: the game's session mode setting was not found; not hosting your world");
+        return false;
+    }
+    const uint8_t was = *current, mode = session_mode::ForStart(saved, was);
+    if (mode != was) {
+        if (!QueueCommand(g, C.cmdApplySettings, 1))
+            return false;
+        *current = mode;
+        Log("continue: session mode set to %s (the game had %s)", session_mode::Name(mode),
+            was == session_mode::kOffline ? "offline" : session_mode::Name(was));
+    }
+    return true;
+}
+
 // Does what StartWorld does for the recorded mode: set the option byte and the starting flag,
-// then queue 0x27 mode and 0x28.
-bool QueueStartWorld(void* g, uint8_t mode, uint8_t startOption)
+// then queue 0x27 mode and 0x28. Hosted, the session mode goes first.
+bool QueueStartWorld(void* g, uint8_t mode, uint8_t sessionMode, uint8_t startOption)
 {
     __try {
         uint8_t* ui = PregameUi(g);
@@ -330,6 +363,8 @@ bool QueueStartWorld(void* g, uint8_t mode, uint8_t startOption)
             Log("continue: the menu is not ready to start a world");
             return false;
         }
+        if (mode && !QueueSessionMode(g, sessionMode))
+            return false;
         uint8_t* start = QueueCommand(g, C.cmdStartWorld, 2);
         if (!start)
             return false;
@@ -353,6 +388,7 @@ struct WorldReplay {
     int frame = 0;
     ULONGLONG started = 0;
     uint8_t mode = 0;
+    uint8_t sessionMode = 0;
     uint8_t startOption = 0;
     uint16_t world = 0;
     uint8_t listArgs[8] = {};
@@ -401,7 +437,7 @@ void TickWorldReplay()
         return;
     g_world.active = false;
     g_replayTick = GetTickCount64();
-    if (QueueStartWorld(g, g_world.mode, g_world.startOption))
+    if (QueueStartWorld(g, g_world.mode, g_world.sessionMode, g_world.startOption))
         Log("continue: starting your world %s", g_world.mode ? "online (hosted)" : "offline");
     else
         g_replayTick = 0;
@@ -468,12 +504,18 @@ void Continue()
         storage::Wipe(saved);
         return;
     }
+    if (saved.kind == storage::Kind::World && saved.mode && !C.hosting) {
+        Log("continue: hosting your world is off in this game version (see the layout lines at start)");
+        storage::Wipe(saved);
+        return;
+    }
     bool ok;
     if (saved.kind == storage::Kind::World) {
         g_world = {};
         g_world.active = true;
         g_world.started = GetTickCount64();
         g_world.mode = saved.mode;
+        g_world.sessionMode = saved.sessionMode;
         g_world.startOption = saved.startOption;
         g_world.world = saved.world;
         memcpy(g_world.listArgs, saved.listArgs, sizeof(g_world.listArgs));
@@ -847,13 +889,15 @@ void Record(const uint8_t* cmd)
         storage::Saved saved;
         saved.kind = storage::Kind::World;
         saved.mode = cmd[1];
+        saved.sessionMode = saved.mode && session_mode::Hosted(g_pendingSessionMode) ? g_pendingSessionMode : 0;
         saved.startOption = g_pendingStartOption;
         saved.world = g_pendingWorld;
         memcpy(saved.listArgs, g_pendingListArgs, sizeof(saved.listArgs));
         if (storage::Save(saved)) {
             g_haveSaved = true;
             SetSaved(saved);
-            Log("saved your world (%04x, %s, option %u) for Continue", saved.world, saved.mode ? "online" : "offline", saved.startOption);
+            Log("saved your world (%04x, %s%s, option %u) for Continue", saved.world, saved.mode ? "online, " : "offline",
+                saved.mode ? session_mode::Name(saved.sessionMode) : "", saved.startOption);
         }
     } else if (C.world && Is(cmd, C.cmdSelectWorld)) {
         memcpy(&g_pendingWorld, cmd + 1, 2);
@@ -935,8 +979,12 @@ void ReadStartOption(uint8_t* options)
 {
     __try {
         g_pendingStartOption = options[C.startOptionArg];
+        void* g = *g_globalSlot;
+        const uint8_t* mode = g ? SessionMode(g) : nullptr;
+        g_pendingSessionMode = mode ? *mode : 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         g_pendingStartOption = 0;
+        g_pendingSessionMode = 0;
     }
 }
 

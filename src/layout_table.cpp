@@ -2,6 +2,7 @@
 // so this file also builds into the offline replay (tools/patchsim/replay).
 #include "layout_table.h"
 #include "common/ui_commands.h"
+#include "session_mode.h"
 #include <cstdio>
 
 namespace cont_layout {
@@ -26,6 +27,14 @@ constexpr char kCloseBrowserHead[] =
     "C0 48 8B 5C 24 38 48 83 C4 20 5F C3 8B 53 40 8B C2 83 E0 0F 74 ?? 2B D0 83 C2 10 48 8B 7B 30 8D 42 01 8B CA 48 03 F9 C6 07";
 constexpr char kJoinServer[] = "40 53 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 48 8B 83 D0 00 00 00";
 constexpr char kStartWorld[] = "48 89 5C 24 18 56 48 83 EC 20 4C 8B 0D ?? ?? ?? ?? 41 B8 ?? ?? 03 00";
+// StartWorld reads the session mode: cmp [ui+count], 0; lea rax, [ui+block]; (none: 0); add rax, mode; or the bare offset
+constexpr char kReadSessionMode[] = "4C 39 83 ?? ?? ?? 00 48 8D 83 ?? ?? ?? 00 49 0F 46 C0 48 85 C0 74 08 48 05 ?? ?? 00 00 EB 05 B8 ?? ?? 00 00 0F B6 00";
+// The app's command loop, which handles the settings commands: its switch, and the case that saves the UI's copy of the
+// settings (render settings, then the user's, then a fresh copy for the UI). Its neighbours reload or reset them.
+constexpr char kAppSwitch[] =
+    "49 8B 36 0F B6 06 83 C0 ?? 83 F8 ?? 0F 87 ?? ?? ?? ?? 48 98 0F B6 84 02 ?? ?? ?? ?? 8B 8C 82 ?? ?? ?? ?? 48 03 CA FF E1";
+constexpr char kApplySettingsCase[] = "48 8B 8F ?? ?? 00 00 48 8D 97 ?? ?? ?? 00 E8 ?? ?? ?? ?? 8B 97 ?? ?? ?? 00 4C 8D 87 ?? ?? ?? 00 48 8B 8F ?? ?? "
+                                      "00 00 E8 ?? ?? ?? ?? 48 8B CF E8";
 constexpr char kDispatch[] = "4C 8B DC 55 56 57 49 8D AB ?? ?? FF FF 48 81 EC ?? ?? 00 00 0F B6 02 48 8B F2 FF";
 constexpr char kBeginLabel[] = "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 41 56 48 83 EC 50 48 8B DA 41 0F B6 F9";
 constexpr char kEndLabel[] = "40 55 56 57 48 8D 6C 24 B9 48 81 EC F0 00 00 00 0F 29 BC 24 B0 00 00 00";
@@ -116,6 +125,31 @@ void PregameIds(const layout::Table& t, int ids[], const char*& why, int64_t& ca
     }
 }
 
+// The number of the one app command whose case is at body; -1 when none or several lead there.
+int AppCommand(const layout::Table& t, const uint8_t* sw, const uint8_t* body)
+{
+    const auto& s = t.Src();
+    if (!sw || !body) return -1;
+    uint8_t head[40]{};
+    s.read(sw, head, sizeof(head));
+    const int lo = -static_cast<int8_t>(head[8]);
+    const int max = static_cast<int8_t>(head[11]);
+    int32_t bt = 0, dt = 0;
+    memcpy(&bt, head + 24, 4);
+    memcpy(&dt, head + 31, 4);
+    if (lo < 0 || max <= 0 || bt <= 0 || dt <= 0 || uint64_t(bt) + max >= s.size) return -1;
+    int hit = -1, hits = 0;
+    for (int index = 0; index <= max; ++index) {
+        uint8_t entry = 0;
+        s.read(s.base + bt + index, &entry, 1);
+        if (uint64_t(dt) + 4 * size_t(entry) + 4 > s.size) return -1;
+        int32_t target = 0;
+        s.read(s.base + dt + 4 * size_t(entry), &target, 4);
+        if (target > 0 && s.base + target == body) hit = index + lo, ++hits;
+    }
+    return hits == 1 ? hit : -1;
+}
+
 // The id of the shape named name, as found (or -1).
 int IdOf(const int ids[], const char* name)
 {
@@ -133,6 +167,7 @@ void Resolve(layout::Table& t)
     t.Declare("line", "the server line under CONTINUE");
     t.Declare("join", "rejoining the last server");
     t.Declare("world", "restarting your own world");
+    t.Declare("hosting", "restarting your own world hosted for others");
     t.Declare("tile", "the CONTINUE tile on the Play Selection screen");
     t.Declare("focus", "pad and keys order of the Play Selection tiles");
     t.Declare("words", "the game's own words");
@@ -217,6 +252,32 @@ void Resolve(layout::Table& t)
     C.startOptionArg = t.At("startWorld.options.startOption", "world", C.startWorld, 0x29, "0F B6 41 ?? 4C 0F 45 C2 41 88 00", 3, 1, 1, 0xff);
     C.startingFlag = t.At("pregame.startingFlag", "world", C.startWorld, 0x41, "48 8D 50 ?? 48 85 C9 41 8B C0 48 0F 45 C2 C6 00 01", 3, 1, 1, 0xff);
 
+    // ---- the session mode of a hosted start ----
+    C.settingsCount = t.At("pregame.settings.count", "hosting", C.startWorld, 0x59, kReadSessionMode, 3, 4, 0x10000, 0x100000);
+    C.settingsBlock = t.At("pregame.settings.block", "hosting", C.startWorld, 0x59, kReadSessionMode, 10, 4, 0x10000, 0x100000);
+    C.sessionMode = t.At("pregame.settings.sessionMode", "hosting", C.startWorld, 0x59, kReadSessionMode, 25, 4, 1, 0x1000);
+    const uint64_t userMode = t.At("settings.sessionMode.code", "hosting", C.startWorld, 0x59, kReadSessionMode, 32, 4, 1, 0x1000);
+    const uint64_t userModeByName = t.FieldIn("settings.sessionMode", "hosting", "keen::ds::g38_options::pc::user::Settings",
+                                              "keen::ds::g38_options::common::user::HostingSettings", "selectedSessionMode");
+    t.Check("settings.sessionMode", userMode && userMode == userModeByName && C.sessionMode >= userMode && C.sessionMode < C.settingsCount - C.settingsBlock,
+            "StartWorld reads another field than hosting.selectedSessionMode");
+    const char* E = "keen::g38_options::common::user::SessionMode";
+    const uint64_t inviteOnly = t.Enum("enum.sessionMode.inviteOnly", "hosting", E, "InviteOnly");
+    const uint64_t friends = t.Enum("enum.sessionMode.friends", "hosting", E, "Friends");
+    const uint64_t everyone = t.Enum("enum.sessionMode.public", "hosting", E, "Public");
+    t.Check("enum.sessionMode.inviteOnly", inviteOnly == session_mode::kInviteOnly && friends == session_mode::kFriends && everyone == session_mode::kPublic,
+            "the session modes were renumbered");
+    // Its number moves with the game (0x1a up to 11-04, 0x1e since 12-01, when 0x1a became Delete World), so it is only
+    // ever the number of the case that does this. The loop sees every command first, so its cases are the final word.
+    uint8_t* appSwitch = t.Function("fn.AppCommands.switch", "hosting", kAppSwitch);
+    uint8_t* applyCase = t.Function("fn.AppCommands.applySettings", "hosting", kApplySettingsCase);
+    C.cmdApplySettings = t.Byte("uicmd.applySettings", "hosting", AppCommand(t, appSwitch, applyCase), "no case or several cases of the app's command loop lead there");
+    // The case saves the same copy StartWorld reads: the UI lies a little way (0x730) into the app's state.
+    const uint64_t applied = t.Imm("app.settings", "hosting", kApplySettingsCase, 28, 4, 0x10000, 0x100000);
+    const uint64_t read = C.settingsBlock + C.sessionMode - userMode;
+    t.Check("app.settings", applied > read && applied - read < 0x4000 && (applied - read) % 0x10 == 0,
+            "the command saves other settings than StartWorld reads");
+
     // ---- the Play Selection tile ----
     C.joinSize = t.Function("playsel.joinSize", "tile", kJoinSize);
     C.row = t.Function("playsel.row", "tile", kRow);
@@ -261,6 +322,8 @@ void Resolve(layout::Table& t)
     C.join = t.On("join");
     t.Requires("world", "menu");
     C.world = t.On("world");
+    t.Requires("hosting", "world");
+    C.hosting = t.On("hosting");
     t.Requires("tile", "menu");
     C.tile_ = t.On("tile");
     t.Requires("focus", "tile");
